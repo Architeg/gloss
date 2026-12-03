@@ -55,38 +55,23 @@ func RenderManagedBlock(entries []model.Entry) (string, error) {
 
 // MergeShellContent replaces an existing marked block or appends the block to the end.
 func MergeShellContent(existing string, block string) string {
-	idxStart := strings.Index(existing, StartMarker)
-	idxEnd := strings.Index(existing, EndMarker)
-	if idxStart >= 0 && idxEnd > idxStart {
-		rest := existing[idxEnd:]
-		endNL := strings.Index(rest, "\n")
-		blockEnd := idxEnd + len(rest)
-		if endNL >= 0 {
-			blockEnd = idxEnd + endNL + 1
+	block = strings.TrimRight(block, "\n")
+	if start := strings.Index(existing, StartMarker); start >= 0 {
+		rest := existing[start+len(StartMarker):]
+		if end := strings.Index(rest, EndMarker); end >= 0 {
+			// Preserve the prefix and suffix byte for byte, including the
+			// newline after the end marker. An identical block is a no-op.
+			return existing[:start] + block + rest[end+len(EndMarker):]
 		}
-		before := strings.TrimRight(existing[:idxStart], " \t\r\n")
-		after := strings.TrimLeft(existing[blockEnd:], " \t\r\n")
-		return joinAroundBlock(before, block, after)
 	}
-	trimmed := strings.TrimRight(existing, " \t\r\n")
-	if trimmed == "" {
-		return strings.TrimRight(block, "\n") + "\n"
+	if existing == "" {
+		return block + "\n"
 	}
-	return trimmed + "\n\n" + strings.TrimRight(block, "\n") + "\n"
-}
-
-func joinAroundBlock(before, block, after string) string {
-	var b strings.Builder
-	if before != "" {
-		b.WriteString(before)
-		b.WriteString("\n\n")
+	if !strings.HasSuffix(existing, "\n") {
+		existing += "\n"
 	}
-	b.WriteString(strings.TrimRight(block, "\n"))
-	b.WriteByte('\n')
-	if after != "" {
-		b.WriteByte('\n')
-		b.WriteString(after)
+	if !strings.HasSuffix(existing, "\n\n") {
+		existing += "\n"
 	}
-	b.WriteByte('\n')
-	return b.String()
+	return existing + block + "\n"
 }

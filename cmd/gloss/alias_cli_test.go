@@ -10,9 +10,9 @@ import (
 
 func TestRunAliasAddCLIUsesSharedValidation(t *testing.T) {
 	repo := newCLIRepo(t)
-	withCLIInput(t, "bad-name\ngit status\n\n\n", func() {
+	withCLIInput(t, "-bad-name\ngit status\n\n\n", func() {
 		err := runAliasAddCLI(repo)
-		if err == nil || !strings.Contains(err.Error(), "[A-Za-z_][A-Za-z0-9_]*") {
+		if err == nil || !strings.Contains(err.Error(), "[A-Za-z_][A-Za-z0-9_-]*") {
 			t.Fatalf("invalid alias error = %v", err)
 		}
 	})
@@ -24,12 +24,12 @@ func TestRunAliasAddCLIUsesSharedValidation(t *testing.T) {
 		t.Fatalf("invalid alias was persisted: %#v", entries)
 	}
 
-	withCLIInput(t, "gs\ngit status\n\nTools\n", func() {
+	withCLIInput(t, "main-route\ngit status\n\nTools\n", func() {
 		if err := runAliasAddCLI(repo); err != nil {
 			t.Fatal(err)
 		}
 	})
-	entry, err := repo.GetEntryByCommand(context.Background(), "gs")
+	entry, err := repo.GetEntryByCommand(context.Background(), "main-route")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// ValidateAliasName accepts the portable Bash/Zsh identifier grammar
-// [A-Za-z_][A-Za-z0-9_]* without trimming or rewriting the name.
+// ValidateAliasName accepts the portable Gloss alias grammar for Bash and Zsh
+// [A-Za-z_][A-Za-z0-9_-]* without trimming or rewriting the name.
 func ValidateAliasName(name string) error {
 	if name == "" {
 		return fmt.Errorf("alias name is required")
@@ -15,10 +15,10 @@ func ValidateAliasName(name string) error {
 		c := name[i]
 		valid := c == '_' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
 		if i > 0 {
-			valid = valid || c >= '0' && c <= '9'
+			valid = valid || c >= '0' && c <= '9' || c == '-'
 		}
 		if !valid {
-			return fmt.Errorf("invalid alias name %q: must match [A-Za-z_][A-Za-z0-9_]*", name)
+			return fmt.Errorf("invalid alias name %q: must match [A-Za-z_][A-Za-z0-9_-]*", name)
 		}
 	}
 	return nil

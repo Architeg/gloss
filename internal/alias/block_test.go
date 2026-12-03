@@ -12,7 +12,7 @@ import (
 )
 
 func TestValidateAliasName(t *testing.T) {
-	for _, name := range []string{"g", "gs", "_private", "build2", "GLOSS_TEST"} {
+	for _, name := range []string{"g", "gs", "_private", "build2", "GLOSS_TEST", "main-route", "show-ports", "main_route"} {
 		t.Run("valid_"+name, func(t *testing.T) {
 			if err := ValidateAliasName(name); err != nil {
 				t.Fatalf("ValidateAliasName(%q): %v", name, err)
@@ -20,7 +20,7 @@ func TestValidateAliasName(t *testing.T) {
 		})
 	}
 	invalid := []string{
-		"", "2build", "has space", "git-status", "git:status", "path/name",
+		"", "2build", "has space", "-git-status", "git:status", "path/name",
 		"name=value", "'quote'", "\"quote\"", "$name", "`name`", "name;echo",
 		"name|echo", "name&echo", "name>file", "line\nname", "tab\tname", "café",
 	}
@@ -74,19 +74,19 @@ func TestQuoteShellLiteral(t *testing.T) {
 func TestRenderManagedBlockUsesValidatedLiteralSource(t *testing.T) {
 	entries := []model.Entry{
 		{Command: "ignored", Type: model.EntryTypeManual},
-		{Command: "gs", Type: model.EntryTypeAlias, ManagedAlias: true, Target: "echo '$HOME'; $(touch sentinel); `touch other`; echo \\ !\nnext\rline"},
+		{Command: "git-status", Type: model.EntryTypeAlias, ManagedAlias: true, Target: "echo '$HOME'; $(touch sentinel); `touch other`; echo \\ !\nnext\rline"},
 	}
 	block, err := RenderManagedBlock(entries)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := StartMarker + "\nalias gs='echo '\\''$HOME'\\''; $(touch sentinel); `touch other`; echo \\ !\nnext\rline'\n" + EndMarker
+	want := StartMarker + "\nalias git-status='echo '\\''$HOME'\\''; $(touch sentinel); `touch other`; echo \\ !\nnext\rline'\n" + EndMarker
 	if block != want {
 		t.Fatalf("block = %q, want %q", block, want)
 	}
 
 	for _, entry := range []model.Entry{
-		{Command: "bad-name", Type: model.EntryTypeAlias, ManagedAlias: true, Target: "true"},
+		{Command: "-bad-name", Type: model.EntryTypeAlias, ManagedAlias: true, Target: "true"},
 		{Command: "good", Type: model.EntryTypeAlias, ManagedAlias: true, Target: "bad\x00target"},
 	} {
 		if got, err := RenderManagedBlock([]model.Entry{entry}); err == nil || got != "" {
@@ -95,7 +95,7 @@ func TestRenderManagedBlockUsesValidatedLiteralSource(t *testing.T) {
 	}
 	if got, err := RenderManagedBlock([]model.Entry{
 		{Command: "good", Type: model.EntryTypeAlias, ManagedAlias: true, Target: "true"},
-		{Command: "bad-name", Type: model.EntryTypeAlias, ManagedAlias: true, Target: "true"},
+		{Command: "-bad-name", Type: model.EntryTypeAlias, ManagedAlias: true, Target: "true"},
 	}); err == nil || got != "" {
 		t.Fatalf("partially rendered unsafe block = %q, %v", got, err)
 	}
@@ -109,7 +109,7 @@ func TestSyncValidationFailureDoesNotTouchShellFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range []model.Entry{
-		{Command: "bad-name", Type: model.EntryTypeAlias, ManagedAlias: true, Target: "true"},
+		{Command: "-bad-name", Type: model.EntryTypeAlias, ManagedAlias: true, Target: "true"},
 		{Command: "good", Type: model.EntryTypeAlias, ManagedAlias: true, Target: "bad\x00target"},
 	} {
 		if _, err := Sync(path, []model.Entry{entry}, 5); err == nil {
@@ -175,5 +175,44 @@ func TestSyncPreservesExternalContentAndShellsSourceLiterally(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSyncSameAliasesDoesNotRewriteOrBackUp(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rc")
+	const prefix = "export KEEP=1  \n\n"
+	if err := os.WriteFile(path, []byte(prefix), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	entries := []model.Entry{{Command: "routes", Type: model.EntryTypeAlias, ManagedAlias: true, Target: "printf '%s'"}}
+	first, err := Sync(path, entries, 5)
+	if err != nil || first.Noop || first.BackupPath == "" {
+		t.Fatalf("first sync = %+v, %v", first, err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := Sync(path, entries, 5)
+	if err != nil || !second.Noop || second.BackupPath != "" {
+		t.Fatalf("second sync = %+v, %v", second, err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(after, before) || !bytes.HasPrefix(after, []byte(prefix)) {
+		t.Fatalf("config changed: before %q, after %q, err %v", before, after, err)
+	}
+	backup, err := os.ReadFile(first.BackupPath)
+	if err != nil || string(backup) != prefix {
+		t.Fatalf("original backup changed: %q, %v", backup, err)
+	}
+}
+
+func TestMergeShellContentPreservesBytesOutsideManagedBlock(t *testing.T) {
+	const prefix = "export BEFORE=1  \n\n"
+	const suffix = "\n\n  export AFTER=1  "
+	old := StartMarker + "\nalias routes='old'\n" + EndMarker
+	replacement := StartMarker + "\nalias routes='new'\n" + EndMarker
+	if got, want := MergeShellContent(prefix+old+suffix, replacement), prefix+replacement+suffix; got != want {
+		t.Fatalf("merged %q, want %q", got, want)
 	}
 }

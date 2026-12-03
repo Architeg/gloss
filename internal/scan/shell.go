@@ -51,31 +51,35 @@ func parseShellBytes(sourcePath string, data []byte) []model.ScanSuggestion {
 }
 
 func parseAliasLine(sourcePath, line string) (model.ScanSuggestion, bool) {
-	if !strings.HasPrefix(line, "alias") {
+	rest, found := strings.CutPrefix(line, "alias")
+	if !found || len(rest) == 0 || !isShellBlank(rest[0]) {
 		return model.ScanSuggestion{}, false
 	}
-	rest := strings.TrimSpace(strings.TrimPrefix(line, "alias"))
-	// Skip alias -g / alias -s style flag blocks conservatively: consume leading flags.
+	rest = strings.TrimLeft(rest, " \t")
+	// Preserve Scan's support for definitions with leading flags, e.g. Zsh -g.
 	for strings.HasPrefix(rest, "-") {
-		i := strings.IndexFunc(rest, func(r rune) bool {
-			return r == ' ' || r == '\t'
-		})
+		i := strings.IndexAny(rest, " \t")
 		if i < 0 {
 			return model.ScanSuggestion{}, false
 		}
-		rest = strings.TrimSpace(rest[i:])
+		rest = strings.TrimLeft(rest[i:], " \t")
 	}
-	eq := strings.Index(rest, "=")
-	if eq <= 0 {
+	if strings.HasPrefix(rest, "#") {
 		return model.ScanSuggestion{}, false
 	}
-	name := strings.TrimSpace(rest[:eq])
-	val := strings.TrimSpace(rest[eq+1:])
-	if name == "" {
+	word, tail, ok := readStaticShellWord(rest)
+	if !ok {
 		return model.ScanSuggestion{}, false
 	}
-	name = stripOuterQuotes(name)
-	val = stripShellComment(unquoteShellValue(val))
+	// A comment can only begin at a token boundary. A '#' within the
+	// assignment word (including immediately after text) is literal.
+	if tail = strings.TrimLeft(tail, " \t"); tail != "" && !strings.HasPrefix(tail, "#") {
+		return model.ScanSuggestion{}, false
+	}
+	name, val, assigned := strings.Cut(word, "=")
+	if !assigned || name == "" || strings.ContainsAny(name, " \t\r\n") {
+		return model.ScanSuggestion{}, false
+	}
 	return model.ScanSuggestion{
 		Command:  name,
 		Type:     model.EntryTypeAlias,
@@ -106,60 +110,58 @@ func parseFunctionLine(sourcePath, line string) (model.ScanSuggestion, bool) {
 	}, true
 }
 
-func stripOuterQuotes(s string) string {
-	if len(s) >= 2 {
-		if s[0] == '"' && s[len(s)-1] == '"' {
-			return s[1 : len(s)-1]
-		}
-		if s[0] == '\'' && s[len(s)-1] == '\'' {
-			return s[1 : len(s)-1]
-		}
-	}
-	return s
+func isShellBlank(c byte) bool {
+	return c == ' ' || c == '\t'
 }
 
-func unquoteShellValue(s string) string {
-	s = strings.TrimSpace(s)
-	if len(s) >= 2 {
-		if s[0] == '"' && s[len(s)-1] == '"' {
-			return unescapeDoubleQuoted(s[1 : len(s)-1])
-		}
-		if s[0] == '\'' && s[len(s)-1] == '\'' {
-			return s[1 : len(s)-1]
-		}
-	}
-	return s
-}
-
-func stripShellComment(s string) string {
-	inSingle, inDouble := false, false
+// readStaticShellWord removes ordinary shell quoting from one word. It never
+// evaluates expansions, and rejects syntax outside its single-line subset.
+func readStaticShellWord(s string) (word, tail string, ok bool) {
+	var b strings.Builder
+	var quote byte
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		switch {
-		case c == '\'' && !inDouble:
-			inSingle = !inSingle
-		case c == '"' && !inSingle:
-			inDouble = !inDouble
-		case c == '#' && !inSingle && !inDouble:
-			return strings.TrimSpace(s[:i])
-		}
-	}
-	return s
-}
-
-func unescapeDoubleQuoted(s string) string {
-	var b strings.Builder
-	b.Grow(len(s))
-	for i := 0; i < len(s); i++ {
-		if s[i] == '\\' && i+1 < len(s) {
-			switch s[i+1] {
-			case '"', '\\', '$', '`':
-				b.WriteByte(s[i+1])
-				i++
+		switch quote {
+		case '\'':
+			if c == quote {
+				quote = 0
+			} else {
+				b.WriteByte(c)
+			}
+		case '"':
+			if c == quote {
+				quote = 0
 				continue
 			}
+			if c == '\\' && i+1 < len(s) && strings.ContainsRune("\"\\$`", rune(s[i+1])) {
+				i++
+				c = s[i]
+			}
+			b.WriteByte(c)
+		default:
+			switch c {
+			case ' ', '\t':
+				return b.String(), s[i:], true
+			case '\'', '"':
+				quote = c
+			case '\\':
+				if i+1 == len(s) {
+					return "", "", false
+				}
+				i++
+				b.WriteByte(s[i])
+			case ';', '|', '&', '<', '>', '(', ')':
+				return "", "", false
+			case '$':
+				// ANSI-C and locale quoting are not ordinary quoted words.
+				if i+1 < len(s) && (s[i+1] == '\'' || s[i+1] == '"') {
+					return "", "", false
+				}
+				b.WriteByte(c)
+			default:
+				b.WriteByte(c)
+			}
 		}
-		b.WriteByte(s[i])
 	}
-	return b.String()
+	return b.String(), "", quote == 0
 }

@@ -8,7 +8,7 @@
 <p align="center">
   <img alt="Go" src="https://img.shields.io/badge/Go-1.25%2B-00ADD8?logo=go&logoColor=white"/>
   <img alt="Platform" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-2f855a"/>
-  <img alt="Version" src="https://img.shields.io/badge/version-v0.1.1-111827"/>
+  <img alt="Version" src="https://img.shields.io/badge/version-v0.1.2-111827"/>
   <a href="https://github.com/Architeg/gloss/releases">
   <img
     alt="GitHub release downloads"
@@ -96,7 +96,7 @@ Install a specific version:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Architeg/gloss/main/scripts/install.sh -o /tmp/gloss-install.sh
-VERSION=v0.1.1 bash /tmp/gloss-install.sh
+VERSION=v0.1.2 bash /tmp/gloss-install.sh
 ```
 
 ### Option 2 - Homebrew
@@ -290,10 +290,23 @@ Gloss writes aliases only inside this managed block:
 
 ```zsh
 # >>> gloss aliases >>>
-alias gs='git status'
-alias ll='ls -lah'
+alias git-status='git status'
+alias routes='ip route show table'
 # <<< gloss aliases <<<
 ```
+
+Alias names can include hyphens after the first character, for example
+`git-status`. To pass arguments, use `gloss alias add` with the name `routes`
+and target `ip route show table`. After syncing, open a fresh Bash or Zsh
+session and run:
+
+```bash
+routes main
+routes 10520
+```
+
+Bash and Zsh append those arguments when they expand the alias. Gloss stores
+and syncs the alias; it does not process the arguments itself.
 
 When syncing, Gloss will:
 

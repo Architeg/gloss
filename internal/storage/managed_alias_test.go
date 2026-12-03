@@ -16,19 +16,19 @@ func TestRepositoryRejectsInvalidManagedAliasNames(t *testing.T) {
 	repo := newTestRepo(t)
 	ctx := context.Background()
 	_, err := repo.CreateEntry(ctx, model.Entry{
-		Command: "bad-name", Type: model.EntryTypeAlias, ManagedAlias: true, Target: "true",
+		Command: "-bad-name", Type: model.EntryTypeAlias, ManagedAlias: true, Target: "true",
 	})
-	if err == nil || !strings.Contains(err.Error(), "[A-Za-z_][A-Za-z0-9_]*") {
+	if err == nil || !strings.Contains(err.Error(), "[A-Za-z_][A-Za-z0-9_-]*") {
 		t.Fatalf("invalid managed alias create error = %v", err)
 	}
 
 	id, err := repo.CreateEntry(ctx, model.Entry{
-		Command: "good", Type: model.EntryTypeAlias, ManagedAlias: true, Target: "true",
+		Command: "main-route", Type: model.EntryTypeAlias, ManagedAlias: true, Target: "true",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry, err := repo.GetEntryByCommand(ctx, "good")
+	entry, err := repo.GetEntryByCommand(ctx, "main-route")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,8 +37,8 @@ func TestRepositoryRejectsInvalidManagedAliasNames(t *testing.T) {
 	if err := repo.UpdateEntry(ctx, entry); err == nil {
 		t.Fatal("invalid managed alias update unexpectedly succeeded")
 	}
-	stored, err := repo.GetEntryByCommand(ctx, "good")
-	if err != nil || stored.Command != "good" {
+	stored, err := repo.GetEntryByCommand(ctx, "main-route")
+	if err != nil || stored.Command != "main-route" {
 		t.Fatalf("failed update changed stored alias: %#v, %v", stored, err)
 	}
 
@@ -51,7 +51,7 @@ func TestLegacyInvalidManagedAliasCannotModifyShellFile(t *testing.T) {
 	repo := newTestRepo(t)
 	ctx := context.Background()
 	id, err := repo.CreateEntry(ctx, model.Entry{
-		Command: "bad-name", Type: model.EntryTypeAlias, Target: "true", ManagedAlias: false,
+		Command: "-bad-name", Type: model.EntryTypeAlias, Target: "true", ManagedAlias: false,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -70,7 +70,7 @@ func TestLegacyInvalidManagedAliasCannotModifyShellFile(t *testing.T) {
 	if err := os.WriteFile(path, original, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := alias.Sync(path, entries, 5); err == nil || !strings.Contains(err.Error(), "bad-name") {
+	if _, err := alias.Sync(path, entries, 5); err == nil || !strings.Contains(err.Error(), "-bad-name") {
 		t.Fatalf("legacy invalid alias sync error = %v", err)
 	}
 	data, err := os.ReadFile(path)
