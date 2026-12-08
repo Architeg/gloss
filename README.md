@@ -186,9 +186,25 @@ Main sections:
 - **Settings** — view paths and turn automatic update checks on or off
 - **Readme** — built-in help
 
-<p align="center">
-  <img src="assets/home-screen.png" alt="Gloss commands" width="840"/>
-</p>
+```diff
+   ____ _
+  / ___| | ___  ___ ___
+ | |  _| |/ _ \/ __/ __|  https://github.com/Architeg/gloss
+ | |_| | | (_) \__ \__ \  Command glossary and alias helper
+  \____|_|\___/|___/___/  v0.1.2 • by Architeg
+
+
++ Commands        Browse saved commands
+  Add             Add a new entry
+  Scan            Find aliases, functions, and scripts
+  Aliases         Manage aliases and sync to zshrc
+  Settings        Configure update checks and paths
+  Readme          Open docs in browser
+
+
+
+[› GitHub Sponsors]  [› Ko-fi]
+```
 
 Common keys:
 
@@ -216,7 +232,7 @@ You can:
 
 Entries without tags are shown under **Untagged**.
 
-```bash
+```diff
 
 ───────────────────────────── Commands ─────────────────────────────                          
 
@@ -227,7 +243,7 @@ Tag:      > exact tag
 › Category: Git
 ───────────────────────
 
-  gs                    git status
++ gs                    git status
   ga                    git add .
   gc                    git commit -m
   gp                    git push                                                     
